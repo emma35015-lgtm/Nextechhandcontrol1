@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NexTech Industries – Flota Espacial 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Exo+2:ital,wght@0,300;0,400;0,600;1,400&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3/drawing_utils.js" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg:#020509;
+    --panel:#070d17;
+    --accent:#00d4ff;
+    --accent2:#c77dff;
+    --accent3:#00ff88;
+    --orange:#ff8c42;
+    --text:#e8f4f8;
+    --muted:#4a7a9b;
+    --border:rgba(0,212,255,0.14);
+    --glow:0 0 22px rgba(0,212,255,0.35);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;min-height:100vh;overflow-x:hidden;}
+
+  #stars{position:fixed;inset:0;pointer-events:none;z-index:0;}
+  .wrap{position:relative;z-index:1;}
+
+  /* ── HEADER ── */
+  header{text-align:center;padding:18px 16px 6px;border-bottom:1px solid rgba(0,212,255,0.07);}
+  .brand-row{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:3px;}
+  .bdot{width:8px;height:8px;background:var(--accent);border-radius:50%;box-shadow:0 0 12px var(--accent);animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.65)}}
+  h1{font-family:'Orbitron',monospace;font-size:clamp(1.3rem,5vw,2.3rem);font-weight:900;letter-spacing:.12em;
+    background:linear-gradient(120deg,#fff 0%,var(--accent) 50%,var(--accent2) 100%);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;text-transform:uppercase;}
+  .tagline{font-size:.66rem;color:var(--muted);letter-spacing:.22em;text-transform:uppercase;}
+  .tagline em{color:var(--accent);font-style:italic;}
+
+  /* ── GESTURE BAR ── */
+  .gbar{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px 12px;border-bottom:1px solid rgba(0,212,255,0.05);}
+  .gest{display:flex;align-items:center;gap:5px;background:rgba(255,255,255,0.025);border:1px solid rgba(0,212,255,0.1);
+    border-radius:20px;padding:3px 10px;font-size:.58rem;color:var(--muted);white-space:nowrap;}
+  .gest .ico{font-size:.85rem;}
+  .gest strong{color:var(--accent);}
+
+  /* ── CONTROLS ── */
+  .controls{display:flex;justify-content:center;gap:8px;padding:8px 12px;}
+  .btn{font-family:'Orbitron',monospace;font-size:.56rem;letter-spacing:.08em;padding:7px 15px;
+    border-radius:6px;border:1px solid var(--accent);background:transparent;color:var(--accent);
+    cursor:pointer;transition:all .2s;text-transform:uppercase;}
+  .btn:hover,.btn.on{background:var(--accent);color:#000;box-shadow:var(--glow);}
+  .btn.b2{border-color:var(--accent2);color:var(--accent2);}
+  .btn.b2:hover,.btn.b2.on{background:var(--accent2);color:#000;box-shadow:0 0 22px rgba(199,125,255,.35);}
+  .btn.b3{border-color:var(--accent3);color:var(--accent3);}
+  .btn.b3:hover,.btn.b3.on{background:var(--accent3);color:#000;}
+
+  /* ── HUD ── */
+  #hud{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+    font-family:'Orbitron',monospace;font-size:clamp(.9rem,3.5vw,1.5rem);
+    color:var(--accent3);letter-spacing:.15em;text-transform:uppercase;
+    text-shadow:0 0 20px var(--accent3);pointer-events:none;z-index:300;
+    opacity:0;transition:opacity .25s;background:rgba(0,0,0,.6);padding:11px 22px;
+    border-radius:10px;border:1px solid rgba(0,255,136,.2);}
+  #hud.show{opacity:1;}
+
+  /* ── VIDEO ── */
+  #vcam{position:fixed;bottom:10px;right:10px;width:126px;height:95px;border-radius:10px;
+    overflow:hidden;border:1px solid var(--accent);box-shadow:var(--glow);z-index:100;display:none;}
+  #vcam.on{display:block;}
+  #vvid{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0;position:absolute;}
+  #vcnv{width:100%;height:100%;transform:scaleX(-1);position:absolute;inset:0;}
+
+  /* ── HAND CURSOR ── */
+  #hcur{position:fixed;border-radius:50%;border:2px solid var(--accent3);background:rgba(0,255,136,.1);
+    pointer-events:none;z-index:200;transform:translate(-50%,-50%);display:none;
+    box-shadow:0 0 14px rgba(0,255,136,.35);transition:width .1s,height .1s,background .1s,border-color .1s;}
+  #hcur{width:26px;height:26px;}
+  #hcur.pinch{width:12px;height:12px;background:rgba(0,212,255,.6);border-color:var(--accent);}
+  #hcur.fist{width:36px;height:36px;border-color:var(--accent2);background:rgba(199,125,255,.2);}
+  #hcur.open{width:44px;height:44px;border-color:#fff;background:rgba(255,255,255,.06);}
+
+  /* ── GRID ── */
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 12px 18px;max-width:940px;margin:0 auto;}
+  @media(max-width:500px){.grid{grid-template-columns:1fr;}}
+
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;overflow:hidden;
+    display:flex;flex-direction:column;transition:border-color .35s,box-shadow .35s;}
+  .card.sel{border-color:rgba(0,212,255,.5);box-shadow:0 0 32px rgba(0,212,255,.12);}
+  .card.sel2{border-color:rgba(199,125,255,.5);box-shadow:0 0 32px rgba(199,125,255,.12);}
+
+  /* Canvas — taller to show full rocket */
+  .canwrap{width:100%;aspect-ratio:1/1.5;position:relative;cursor:grab;touch-action:none;overflow:hidden;}
+  .canwrap:active{cursor:grabbing;}
+  .canwrap canvas{width:100%!important;height:100%!important;display:block;}
+
+  .sdot{position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--muted);transition:all .2s;z-index:4;}
+  .card.sel .sdot{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  .card.sel2 .sdot{background:var(--accent2);box-shadow:0 0 8px var(--accent2);}
+
+  .hint{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);font-size:.5rem;color:var(--muted);
+    letter-spacing:.1em;background:rgba(0,0,0,.5);padding:2px 8px;border-radius:4px;
+    white-space:nowrap;pointer-events:none;opacity:.5;z-index:3;}
+
+  .sbtn{position:absolute;bottom:7px;left:7px;z-index:5;font-family:'Orbitron',monospace;
+    font-size:.44rem;text-transform:uppercase;padding:4px 8px;border-radius:4px;cursor:pointer;
+    letter-spacing:.06em;border:1px solid rgba(255,140,66,.35);background:rgba(0,0,0,.6);
+    color:var(--orange);transition:all .2s;}
+  .sbtn:hover{background:var(--orange);color:#000;border-color:var(--orange);}
+  .sbtn.sep{border-color:rgba(0,255,136,.4);color:var(--accent3);}
+  .sbtn.sep:hover{background:var(--accent3);color:#000;}
+
+  /* ── INFO ── */
+  .info{padding:11px 14px 14px;border-top:1px solid var(--border);flex:1;}
+  .rname{font-family:'Orbitron',monospace;font-size:.86rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px;}
+  .lite .rname{color:var(--accent);}
+  .heavy .rname{color:var(--accent2);}
+  .tag{display:inline-block;font-size:.5rem;padding:2px 7px;border-radius:3px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:7px;font-weight:600;}
+  .tg{background:rgba(0,255,136,.1);color:var(--accent3);border:1px solid rgba(0,255,136,.22);}
+  .tp{background:rgba(199,125,255,.1);color:var(--accent2);border:1px solid rgba(199,125,255,.2);}
+  .desc{font-size:.69rem;line-height:1.56;color:#7ea8c0;margin-bottom:9px;}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+  .stat{background:rgba(0,212,255,.03);border:1px solid rgba(0,212,255,.09);border-radius:6px;padding:5px 8px;}
+  .sl{font-size:.46rem;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:1px;}
+  .sv{font-family:'Orbitron',monospace;font-size:.63rem;font-weight:700;color:var(--text);}
+
+  footer{text-align:center;padding:10px;font-size:.55rem;color:var(--muted);letter-spacing:.1em;}
+
+  /* ── LOADER ── */
+  #loader{position:fixed;inset:0;background:var(--bg);z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .5s;}
+  #loader.out{opacity:0;pointer-events:none;}
+  .lring{width:44px;height:44px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .ltxt{font-family:'Orbitron',monospace;font-size:.6rem;color:var(--muted);letter-spacing:.2em;}
+</style>
+</head>
+<body>
+<div id="loader"><div class="lring"></div><div class="ltxt">NEXTECH INDUSTRIES — INITIALIZING...</div></div>
+<canvas id="stars"></canvas>
+<div id="hcur"></div>
+<div id="hud"></div>
+<div id="vcam"><video id="vvid" playsinline></video><canvas id="vcnv"></canvas></div>
+
+<div class="wrap">
+  <header>
+    <div class="brand-row"><div class="bdot"></div><h1>NexTech Industries</h1><div class="bdot"></div></div>
+    <p class="tagline">Flota Espacial · <em>Explorador 3D Interactivo</em></p>
+  </header>
+  <div class="gbar">
+    <div class="gest"><span class="ico">☝️</span><span>Mano → <strong>Rotar</strong></span></div>
+    <div class="gest"><span class="ico">🤏</span><span>Pellizco → <strong>Zoom</strong></span></div>
+    <div class="gest"><span class="ico">✊</span><span>Puño → <strong>Separar etapa</strong></span></div>
+    <div class="gest"><span class="ico">🖐️</span><span>Abierta → <strong>Reset</strong></span></div>
+  </div>
+  <div class="controls">
+    <button class="btn on" id="bnxl" onclick="setActive(0)">◈ NX-Lite</button>
+    <button class="btn b2"  id="bnxh" onclick="setActive(1)">◈ NX-Heavy</button>
+    <button class="btn b3"  id="bcam" onclick="toggleCam()">⬡ Activar Mano</button>
+  </div>
+  <div class="grid">
+    <!-- NX-LITE -->
+    <div class="card sel lite" id="card0">
+      <div class="canwrap" id="w0">
+        <div class="sdot"></div>
+        <div class="hint">← ARRASTRA →</div>
+        <button class="sbtn" id="sb0" onclick="toggleStage(0)">SEPARAR ETAPA</button>
+      </div>
+      <div class="info">
+        <div class="rname">NX-Lite</div>
+        <span class="tag tg">⬤ Órbita Baja / LEO</span>
+        <p class="desc">Vehículo de lanzamiento de clase media diseñado para despliegue rápido en LEO. Su estructura hexagonal reduce la resistencia atmosférica un 18% frente a diseños cilíndricos convencionales.</p>
+        <div class="stats">
+          <div class="stat"><div class="sl">Misión</div><div class="sv">Carga Ligera</div></div>
+          <div class="stat"><div class="sl">Ensamblaje</div><div class="sv">4 hrs/unidad</div></div>
+          <div class="stat"><div class="sl">Certificación</div><div class="sv">2 hrs/unidad</div></div>
+          <div class="stat"><div class="sl">Utilidad</div><div class="sv">$50,000</div></div>
+        </div>
+      </div>
+    </div>
+    <!-- NX-HEAVY -->
+    <div class="card heavy" id="card1">
+      <div class="canwrap" id="w1">
+        <div class="sdot"></div>
+        <div class="hint">← ARRASTRA →</div>
+        <button class="sbtn" id="sb1" onclick="toggleStage(1)">SEPARAR ETAPA</button>
+      </div>
+      <div class="info">
+        <div class="rname">NX-Heavy</div>
+        <span class="tag tp">⬤ Órbita Alta / GEO</span>
+        <p class="desc">Sistema de lanzamiento pesado de configuración dual-core con anillo de aceleración de plasma. Genera el mayor impulso específico de la flota NexTech para misiones GEO y trayectorias interplanetarias.</p>
+        <div class="stats">
+          <div class="stat"><div class="sl">Misión</div><div class="sv">Carga Pesada</div></div>
+          <div class="stat"><div class="sl">Ensamblaje</div><div class="sv">6 hrs/unidad</div></div>
+          <div class="stat"><div class="sl">Certificación</div><div class="sv">5 hrs/unidad</div></div>
+          <div class="stat"><div class="sl">Utilidad</div><div class="sv">$80,000</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer>NexTech Industries © 2025 · Control Gestual IA · Flota LEO / GEO</footer>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// STARS + NEBULA BACKGROUND
+// ══════════════════════════════════════════
+(function(){
+  const c=document.getElementById('stars'),ctx=c.getContext('2d');
+  let S=[],N=[];
+  function rs(){
+    c.width=innerWidth;c.height=innerHeight;S=[];N=[];
+    for(let i=0;i<240;i++) S.push({x:Math.random()*c.width,y:Math.random()*c.height,r:Math.random()*1.4,a:Math.random(),s:Math.random()*.007+.001,hue:Math.random()<.15?190:220});
+    // nebula blobs
+    for(let i=0;i<5;i++) N.push({x:Math.random()*c.width,y:Math.random()*c.height,r:80+Math.random()*160,h:Math.random()<.5?200:270,a:.04+Math.random()*.04});
+  }
+  function dr(){
+    ctx.clearRect(0,0,c.width,c.height);
+    N.forEach(n=>{const g=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,n.r);g.addColorStop(0,`hsla(${n.h},80%,60%,${n.a})`);g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.beginPath();ctx.arc(n.x,n.y,n.r,0,Math.PI*2);ctx.fill();});
+    S.forEach(s=>{s.a+=s.s;if(s.a>1)s.a=0;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fillStyle=`hsla(${s.hue},60%,90%,${s.a*.85})`;ctx.fill();});
+    requestAnimationFrame(dr);
+  }
+  addEventListener('resize',rs);rs();dr();
+})();
+
+// ══════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════
+function M(geo,mat,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);return m;}
+function rotX(obj,a){obj.rotation.x=a;return obj;}
+function rotY(obj,a){obj.rotation.y=a;return obj;}
+
+// ══════════════════════════════════════════
+// NX-LITE — Futuristic sleek single-stage look
+// Hexagonal faceted body, swept delta fins,
+// glowing ring engine, dome payload bay
+// ══════════════════════════════════════════
+function buildNXLite(scene){
+  const G=new THREE.Group();
+  const S1=new THREE.Group(); // booster stage
+  const S2=new THREE.Group(); // upper stage
+
+  // Materials
+  const hull  =new THREE.MeshPhongMaterial({color:0x0d2a3a,shininess:180,specular:0x00aaff});
+  const panel =new THREE.MeshPhongMaterial({color:0x142838,shininess:120,specular:0x006688});
+  const glow  =new THREE.MeshPhongMaterial({color:0x00d4ff,emissive:0x00aaff,emissiveIntensity:.8,shininess:200});
+  const glow2 =new THREE.MeshPhongMaterial({color:0x00ffcc,emissive:0x00ffcc,emissiveIntensity:.6});
+  const white =new THREE.MeshPhongMaterial({color:0xddeeff,shininess:220,specular:0xaaddff});
+  const dark  =new THREE.MeshPhongMaterial({color:0x040c14,shininess:40});
+  const glass =new THREE.MeshPhongMaterial({color:0x00d4ff,transparent:true,opacity:.25,shininess:300,specular:0xffffff,emissive:0x003344,emissiveIntensity:.3});
+  const accent=new THREE.MeshPhongMaterial({color:0x00ff88,emissive:0x00ff44,emissiveIntensity:.5});
+
+  // ── UPPER STAGE ──
+  // Payload dome (glass-like capsule)
+  const dome=M(new THREE.SphereGeometry(.28,32,16,0,Math.PI*2,0,Math.PI*.6),glass,0,1.62,0);
+  S2.add(dome);
+  // Dome base ring
+  S2.add(M(new THREE.TorusGeometry(.28,.018,8,32).applyMatrix4(new THREE.Matrix4()),glow,0,1.32,0));
+  // Upper body (octagonal)
+  const uBody=M(new THREE.CylinderGeometry(.26,.28,1.1,8),white,0,.72,0);
+  S2.add(uBody);
+  // Panel lines on upper body
+  for(let i=0;i<8;i++){
+    const a=i/8*Math.PI*2;
+    const line=M(new THREE.BoxGeometry(.01,.9,.01),glow,Math.cos(a)*.265,(.72),Math.sin(a)*.265);
+    S2.add(line);
+  }
+  // interstage collar
+  S2.add(M(new THREE.CylinderGeometry(.29,.28,.12,8),dark,0,.12,0));
+  // glowing sep ring
+  const sepR2=M(new THREE.TorusGeometry(.29,.02,8,32),glow,0,.06,0);
+  sepR2.rotation.x=Math.PI/2; S2.add(sepR2);
+  // nav light (green)
+  const navG=M(new THREE.SphereGeometry(.025,8,8),accent,0,1.28,.27);
+  navG.userData.navLight=true; S2.add(navG);
+
+  // ── LOWER STAGE ──
+  // Main body (octagonal, sleek)
+  const lBody=M(new THREE.CylinderGeometry(.28,.32,2.6,8),hull,0,-.1,0);
+  S1.add(lBody);
+  // Panel accent stripes (vertical glowing lines)
+  for(let i=0;i<8;i++){
+    const a=i/8*Math.PI*2+(Math.PI/8);
+    const stripe=M(new THREE.BoxGeometry(.01,2.4,.01),i%2===0?glow:panel,Math.cos(a)*.295,-.1,Math.sin(a)*.295);
+    S1.add(stripe);
+  }
+  // Mid-band ring
+  const midR=M(new THREE.CylinderGeometry(.30,.30,.06,8),glow,0,.5,0);
+  S1.add(midR);
+  // Lower band ring
+  const lowR=M(new THREE.CylinderGeometry(.32,.32,.05,8),glow,0,-1.1,0);
+  S1.add(lowR);
+
+  // 4 swept delta fins (triangular, elegant)
+  for(let i=0;i<4;i++){
+    const a=i/4*Math.PI*2;
+    // Main fin (tall triangle)
+    const finGeo=new THREE.BufferGeometry();
+    const verts=new Float32Array([
+      0,0,0,       // tip (base outer)
+      0,1.1,0,     // top inner
+      .28,0,0,     // base inner
+    ]);
+    finGeo.setAttribute('position',new THREE.BufferAttribute(verts,3));
+    finGeo.setIndex([0,2,1,1,2,0]);
+    finGeo.computeVertexNormals();
+    const fin=new THREE.Mesh(finGeo,white);
+    fin.position.set(Math.cos(a)*.30,-1.35,Math.sin(a)*.30);
+    fin.rotation.y=-a+Math.PI/2;
+    S1.add(fin);
+    // Fin glow edge
+    const fedge=M(new THREE.BoxGeometry(.012,1.08,.01),glow,Math.cos(a)*.36,-1.35+.54,Math.sin(a)*.36);
+    fedge.rotation.y=-a;
+    S1.add(fedge);
+  }
+
+  // Engine section
+  S1.add(M(new THREE.CylinderGeometry(.28,.34,.3,8),dark,0,-1.52,0));
+
+  // Engine ring (single toroidal engine cluster)
+  const engRing=M(new THREE.TorusGeometry(.22,.06,12,32),dark,0,-1.74,0);
+  engRing.rotation.x=Math.PI/2; S1.add(engRing);
+  // Glowing engine ring accent
+  const engGlow=M(new THREE.TorusGeometry(.22,.025,8,32),glow,0,-1.74,0);
+  engGlow.rotation.x=Math.PI/2; engGlow.userData.engGlow=true; S1.add(engGlow);
+  // 6 nozzles
+  for(let i=0;i<6;i++){
+    const a=i/6*Math.PI*2;
+    S1.add(M(new THREE.CylinderGeometry(.025,.04,.18,8),dark,Math.cos(a)*.18,-1.87,Math.sin(a)*.18));
+  }
+  // Center nozzle
+  S1.add(M(new THREE.CylinderGeometry(.03,.05,.18,8),dark,0,-1.87,0));
+
+  // FLAME — blue/cyan plasma
+  const fMat=new THREE.MeshBasicMaterial({color:0x00aaff,transparent:true,opacity:.75});
+  const fMat2=new THREE.MeshBasicMaterial({color:0x00ffee,transparent:true,opacity:.5});
+  const flame=M(new THREE.ConeGeometry(.18,.6,12),fMat,0,-2.2,0);
+  flame.rotation.x=Math.PI; S1.add(flame);
+  const flame2=M(new THREE.ConeGeometry(.09,.35,12),fMat2,0,-2.3,0);
+  flame2.rotation.x=Math.PI; S1.add(flame2);
+
+  // Assemble
+  S2.position.y=1.52;
+  G.add(S1); G.add(S2);
+  G.scale.set(.72,.72,.72);
+  scene.add(G);
+
+  scene.userData.rocketGroup=G;
+  scene.userData.S1=S1; scene.userData.S2=S2; scene.userData.S2base=1.52;
+  scene.userData.flame=flame; scene.userData.flame2=flame2;
+  scene.userData.fMat=fMat; scene.userData.fMat2=fMat2;
+  scene.userData.engGlow=engGlow; scene.userData.navG=navG;
+  scene.userData.separated=false; scene.userData.sepP=0;
+  return G;
+}
+
+// ══════════════════════════════════════════
+// NX-HEAVY — Dual-core dreadnought
+// Two parallel boosters + central command module
+// Plasma ring accelerator, swept wings
+// ══════════════════════════════════════════
+function buildNXHeavy(scene){
+  const G=new THREE.Group();
+  const S1=new THREE.Group(); // dual booster stage
+  const S2=new THREE.Group(); // command + payload stage
+
+  // Materials
+  const hull =new THREE.MeshPhongMaterial({color:0x1a0d2e,shininess:160,specular:0x9944ff});
+  const armor=new THREE.MeshPhongMaterial({color:0x120922,shininess:100});
+  const glow =new THREE.MeshPhongMaterial({color:0xc77dff,emissive:0x9933ff,emissiveIntensity:.8,shininess:200});
+  const glow2=new THREE.MeshPhongMaterial({color:0xff8c42,emissive:0xff5500,emissiveIntensity:.7});
+  const white=new THREE.MeshPhongMaterial({color:0xd0c8e8,shininess:200,specular:0xaa88ff});
+  const dark =new THREE.MeshPhongMaterial({color:0x050210,shininess:30});
+  const glass=new THREE.MeshPhongMaterial({color:0xc77dff,transparent:true,opacity:.2,shininess:300,specular:0xffffff,emissive:0x220033,emissiveIntensity:.4});
+  const ring =new THREE.MeshPhongMaterial({color:0xff8c42,emissive:0xff4400,emissiveIntensity:.9,shininess:200});
+
+  // ── UPPER STAGE (Command Module) ──
+  // Tapered command hull
+  S2.add(M(new THREE.CylinderGeometry(.18,.38,1.8,6),white,0,.9,0));
+  // Nose spike + dome
+  S2.add(M(new THREE.ConeGeometry(.18,.55,6),white,0,1.9,0));
+  S2.add(M(new THREE.SphereGeometry(.19,16,8,0,Math.PI*2,0,Math.PI*.55),glass,0,1.62,0));
+  // Hexagonal panel lines
+  for(let i=0;i<6;i++){
+    const a=i/6*Math.PI*2;
+    S2.add(M(new THREE.BoxGeometry(.008,1.6,.008),glow,Math.cos(a)*.195,.9,Math.sin(a)*.195));
+  }
+  // Two side weapon/sensor pods
+  [-1,1].forEach(s=>{
+    const pod=new THREE.Group();
+    pod.add(M(new THREE.CylinderGeometry(.07,.09,.8,8),armor,0,0,0));
+    pod.add(M(new THREE.ConeGeometry(.07,.25,8),white,0,.52,0));
+    pod.add(M(new THREE.CylinderGeometry(.075,.075,.04,8),glow,0,-.15,0));
+    pod.position.set(s*.52,.8,0);
+    S2.add(pod);
+    // connecting strut
+    S2.add(M(new THREE.BoxGeometry(.42,.03,.03),armor,s*.26,.8,0));
+  });
+  // Plasma ring separator
+  const pRing=M(new THREE.TorusGeometry(.42,.025,8,48),glow,0,.02,0);
+  pRing.rotation.x=Math.PI/2; pRing.userData.spin=true; S2.add(pRing);
+  // Sep indicator glow
+  const sepG=M(new THREE.TorusGeometry(.38,.015,8,40),ring,0,.02,0);
+  sepG.rotation.x=Math.PI/2; S2.add(sepG);
+  // Nav light red
+  const navR=M(new THREE.SphereGeometry(.022,8,8),new THREE.MeshPhongMaterial({color:0xff3333,emissive:0xff0000,emissiveIntensity:.8}),.5,.72,0);
+  navR.userData.navLight=true; S2.add(navR);
+
+  // ── LOWER STAGE (Dual Boosters) ──
+  // Two parallel booster cores
+  [-1,1].forEach(s=>{
+    const core=new THREE.Group();
+    // main body (hexagonal)
+    core.add(M(new THREE.CylinderGeometry(.18,.22,2.4,6),hull,0,0,0));
+    // vertical panel lines
+    for(let i=0;i<6;i++){
+      const a=i/6*Math.PI*2;
+      core.add(M(new THREE.BoxGeometry(.007,2.2,.007),i%2===0?glow:armor,Math.cos(a)*.19,0,Math.sin(a)*.19));
+    }
+    // top collar
+    core.add(M(new THREE.CylinderGeometry(.2,.18,.1,6),dark,0,1.25,0));
+    // bottom engine bell
+    core.add(M(new THREE.CylinderGeometry(.18,.24,.25,8),dark,0,-1.35,0));
+    // 3 nozzles per core
+    for(let i=0;i<3;i++){
+      const a=i/3*Math.PI*2;
+      core.add(M(new THREE.CylinderGeometry(.03,.05,.2,8),dark,Math.cos(a)*.09,-1.55,Math.sin(a)*.09));
+    }
+    core.position.set(s*.38,-.2,0);
+    S1.add(core);
+    // glow band on core
+    S1.add(M(new THREE.CylinderGeometry(.195,.195,.045,6),glow,s*.38,.45,0));
+  });
+
+  // Central spine connecting boosters
+  S1.add(M(new THREE.BoxGeometry(.58,.08,.12),armor,0,-.2,0));
+  S1.add(M(new THREE.BoxGeometry(.58,.06,.1),glow,0,.45,0));
+  S1.add(M(new THREE.BoxGeometry(.58,.04,.08),glow,0,-1.0,0));
+
+  // PLASMA ACCELERATOR RING (center, dramatic)
+  const plasmaRing=M(new THREE.TorusGeometry(.28,.04,12,48),ring,0,-1.25,0);
+  plasmaRing.rotation.x=Math.PI/2; plasmaRing.userData.spin=true; plasmaRing.userData.plasmaRing=true;
+  S1.add(plasmaRing);
+  // inner ring
+  const innerRing=M(new THREE.TorusGeometry(.18,.02,8,40),glow,0,-1.25,0);
+  innerRing.rotation.x=Math.PI/2; innerRing.userData.spin=true; S1.add(innerRing);
+
+  // 4 swept wings (large, dramatic)
+  [0,1,2,3].forEach(i=>{
+    const a=i/4*Math.PI*2+Math.PI/4;
+    const wGeo=new THREE.BufferGeometry();
+    const v=new Float32Array([
+      0,0,0,
+      .0,1.0,0,
+      .42,-.05,0,
+    ]);
+    wGeo.setAttribute('position',new THREE.BufferAttribute(v,3));
+    wGeo.setIndex([0,1,2,2,1,0]);
+    wGeo.computeVertexNormals();
+    const wing=new THREE.Mesh(wGeo,white);
+    wing.position.set(Math.cos(a)*.4,-.7,Math.sin(a)*.4);
+    wing.rotation.y=-a+Math.PI/2;
+    S1.add(wing);
+    // wing edge glow
+    S1.add(M(new THREE.BoxGeometry(.01,.9,.008),glow,Math.cos(a)*.5,-.7+.45,Math.sin(a)*.5));
+  });
+
+  // FLAMES (orange/red plasma per booster)
+  const fMat =new THREE.MeshBasicMaterial({color:0xff6600,transparent:true,opacity:.8});
+  const fMat2=new THREE.MeshBasicMaterial({color:0xffcc00,transparent:true,opacity:.5});
+  const flames=[], flames2=[];
+  [-1,1].forEach(s=>{
+    const fl=M(new THREE.ConeGeometry(.13,.55,10),fMat,s*.38,-1.82,0);
+    fl.rotation.x=Math.PI; S1.add(fl); flames.push(fl);
+    const fl2=M(new THREE.ConeGeometry(.065,.32,10),fMat2,s*.38,-1.95,0);
+    fl2.rotation.x=Math.PI; S1.add(fl2); flames2.push(fl2);
+  });
+
+  // Assemble
+  S2.position.y=2.0;
+  G.add(S1); G.add(S2);
+  G.scale.set(.68,.68,.68);
+  scene.add(G);
+
+  scene.userData.rocketGroup=G;
+  scene.userData.S1=S1; scene.userData.S2=S2; scene.userData.S2base=2.0;
+  scene.userData.flames=flames; scene.userData.flames2=flames2;
+  scene.userData.fMat=fMat; scene.userData.fMat2=fMat2;
+  scene.userData.plasmaRing=plasmaRing; scene.userData.navR=navR;
+  scene.userData.separated=false; scene.userData.sepP=0;
+  return G;
+}
+
+// ══════════════════════════════════════════
+// SCENE FACTORY
+// ══════════════════════════════════════════
+const scenes=[];
+let activeScene=0;
+
+function createScene(wid,builder){
+  const wrap=document.getElementById(wid);
+  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setClearColor(0,0);
+  wrap.appendChild(renderer.domElement);
+
+  const scene=new THREE.Scene();
+  const camera=new THREE.PerspectiveCamera(42,1,.1,100);
+  camera.position.set(0,.3,5.5);
+
+  // Lighting — dramatic
+  scene.add(new THREE.AmbientLight(0x0a1520,1.5));
+  const key=new THREE.DirectionalLight(0xffffff,3.0); key.position.set(3,4,3); scene.add(key);
+  const fill=new THREE.DirectionalLight(0x0033aa,.9); fill.position.set(-3,0,-2); scene.add(fill);
+  const rim=new THREE.DirectionalLight(0x00aaff,1.2); rim.position.set(0,-3,-3); scene.add(rim);
+  const top=new THREE.DirectionalLight(0xffffff,.8); top.position.set(0,5,0); scene.add(top);
+
+  builder(scene);
+
+  // Nebula sphere behind rocket
+  const nebMat=new THREE.MeshBasicMaterial({
+    color: wid==='w0'?0x001a2a:0x0d0020,
+    transparent:true, opacity:.35, side:THREE.BackSide
+  });
+  scene.add(M(new THREE.SphereGeometry(4.5,16,16),nebMat));
+
+  const ro=new ResizeObserver(()=>{
+    const w=wrap.clientWidth,h=wrap.clientHeight;
+    renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
+  });
+  ro.observe(wrap);
+  const iw=wrap.clientWidth||300,ih=wrap.clientHeight||450;
+  renderer.setSize(iw,ih); camera.aspect=iw/ih; camera.updateProjectionMatrix();
+
+  const sd={renderer,scene,camera,
+    rX:0,rY:0,tRX:0,tRY:0,zoom:5.5,tZoom:5.5,
+    drag:false,lx:0,ly:0,wrap,breathe:0};
+
+  wrap.addEventListener('mousedown',e=>{sd.drag=true;sd.lx=e.clientX;sd.ly=e.clientY;});
+  addEventListener('mouseup',()=>sd.drag=false);
+  addEventListener('mousemove',e=>{
+    if(!sd.drag)return;
+    sd.tRY+=(e.clientX-sd.lx)*.013; sd.tRX+=(e.clientY-sd.ly)*.009;
+    sd.lx=e.clientX; sd.ly=e.clientY;
+  });
+  wrap.addEventListener('touchstart',e=>{sd.drag=true;sd.lx=e.touches[0].clientX;sd.ly=e.touches[0].clientY;},{passive:true});
+  wrap.addEventListener('touchend',()=>sd.drag=false,{passive:true});
+  wrap.addEventListener('touchmove',e=>{
+    if(!sd.drag)return;
+    sd.tRY+=(e.touches[0].clientX-sd.lx)*.015; sd.tRX+=(e.touches[0].clientY-sd.ly)*.011;
+    sd.lx=e.touches[0].clientX; sd.ly=e.touches[0].clientY;
+  },{passive:true});
+
+  return sd;
+}
+
+// ══════════════════════════════════════════
+// STAGE SEPARATION
+// ══════════════════════════════════════════
+function toggleStage(i){
+  const ud=scenes[i].scene.userData;
+  ud.separated=!ud.separated;
+  const b=document.getElementById('sb'+i);
+  b.textContent=ud.separated?'REUNIR ETAPA':'SEPARAR ETAPA';
+  b.classList.toggle('sep',ud.separated);
+  showHUD(ud.separated?'⬡ STAGE SEP':'⬡ JOINED');
+}
+function separateHand(i){
+  const ud=scenes[i].scene.userData;
+  if(!ud.separated){
+    ud.separated=true;
+    document.getElementById('sb'+i).textContent='REUNIR ETAPA';
+    document.getElementById('sb'+i).classList.add('sep');
+    showHUD('✊ STAGE SEP');
+  }
+}
+function resetScene(i){
+  const sd=scenes[i],ud=sd.scene.userData;
+  ud.separated=false; sd.tRX=0; sd.tRY=0; sd.tZoom=5.5;
+  document.getElementById('sb'+i).textContent='SEPARAR ETAPA';
+  document.getElementById('sb'+i).classList.remove('sep');
+  showHUD('🖐 RESET');
+}
+let hudT=null;
+function showHUD(msg){
+  const h=document.getElementById('hud');
+  h.textContent=msg; h.classList.add('show');
+  if(hudT)clearTimeout(hudT);
+  hudT=setTimeout(()=>h.classList.remove('show'),1600);
+}
+
+// ══════════════════════════════════════════
+// MAIN LOOP
+// ══════════════════════════════════════════
+window.addEventListener('load',()=>{
+  scenes[0]=createScene('w0',buildNXLite);
+  scenes[1]=createScene('w1',buildNXHeavy);
+
+  let t=0;
+  (function loop(){
+    requestAnimationFrame(loop); t+=.020;
+
+    scenes.forEach((sd,idx)=>{
+      // Smooth rotation & zoom
+      sd.rX+=(sd.tRX-sd.rX)*.09; sd.rY+=(sd.tRY-sd.rY)*.09;
+      sd.zoom+=(sd.tZoom-sd.zoom)*.09; sd.camera.position.z=sd.zoom;
+
+      // Gentle breathing
+      sd.breathe=Math.sin(t*.6+idx)*.012;
+      sd.camera.position.y=.3+sd.breathe;
+
+      if(!sd.drag&&!handActive) sd.tRY+=.005;
+
+      const ud=sd.scene.userData;
+      ud.rocketGroup.rotation.x=sd.rX;
+      ud.rocketGroup.rotation.y=sd.rY;
+
+      // ── NX-LITE animations ──
+      if(idx===0){
+        // Flame flicker (blue plasma)
+        if(ud.flame){
+          const fs=1+Math.sin(t*4.5)*.16+Math.random()*.06;
+          ud.flame.scale.set(fs,1+Math.sin(t*3)*.2+Math.random()*.1,fs);
+          ud.fMat.opacity=.65+Math.sin(t*5)*.2;
+          ud.flame2.scale.set(fs*.8,1+Math.sin(t*5+1)*.25,fs*.8);
+          ud.fMat2.opacity=.4+Math.sin(t*6)*.18;
+        }
+        // Engine ring pulse
+        if(ud.engGlow){
+          ud.engGlow.material.emissiveIntensity=.5+Math.sin(t*3.5)*.3;
+        }
+        // Nav light blink
+        if(ud.navG){
+          ud.navG.material.emissiveIntensity=Math.sin(t*2)>.7?1:.1;
+        }
+      }
+
+      // ── NX-HEAVY animations ──
+      if(idx===1){
+        // Dual flame flicker (orange plasma)
+        if(ud.flames){
+          const fs=1+Math.sin(t*4)*.18+Math.random()*.07;
+          ud.flames.forEach((f,fi)=>{
+            f.scale.set(fs,1+Math.sin(t*3+fi*1.3)*.22+Math.random()*.1,fs);
+          });
+          ud.fMat.opacity=.7+Math.sin(t*5)*.2;
+          ud.flames2.forEach((f,fi)=>{
+            f.scale.set(fs*.7,1+Math.sin(t*5.5+fi)*.25,fs*.7);
+          });
+          ud.fMat2.opacity=.4+Math.sin(t*6)*.18;
+        }
+        // Plasma ring spin
+        if(ud.plasmaRing){
+          ud.plasmaRing.rotation.z=t*1.2;
+          ud.plasmaRing.material.emissiveIntensity=.7+Math.sin(t*4)*.3;
+        }
+        // Nav light blink
+        if(ud.navR){
+          ud.navR.material.emissiveIntensity=Math.sin(t*2.5)>.6?1:.05;
+        }
+        // Spin all spin-flagged meshes in S2
+        ud.S2.traverse(obj=>{
+          if(obj.userData.spin&&obj!==ud.plasmaRing) obj.rotation.z=t*.8;
+        });
+      }
+
+      // Stage separation smooth lerp
+      const target=ud.separated?1:0;
+      ud.sepP+=(target-ud.sepP)*.05;
+      const p=ud.sepP;
+      if(ud.S2){
+        ud.S2.position.y=ud.S2base+p*1.5;
+        ud.S1.position.y=-p*.25;
+        // slight drift rotation when separating
+        ud.S2.rotation.z=p*.09*Math.sin(t*.4);
+        ud.S2.rotation.x=p*.04*Math.cos(t*.3);
+      }
+
+      sd.renderer.render(sd.scene,sd.camera);
+    });
+  })();
+
+  setTimeout(()=>{
+    document.getElementById('loader').classList.add('out');
+    setTimeout(()=>document.getElementById('loader').remove(),600);
+  },900);
+});
+
+function setActive(i){
+  activeScene=i;
+  document.getElementById('card0').className='card '+(i===0?'sel ':'')+' lite';
+  document.getElementById('card1').className='card '+(i===1?'sel2 ':'')+' heavy';
+  document.getElementById('bnxl').classList.toggle('on',i===0);
+  document.getElementById('bnxh').classList.toggle('on',i===1);
+}
+
+// ══════════════════════════════════════════
+// HAND TRACKING
+// ══════════════════════════════════════════
+let handActive=false,camInst=null,lpx=null,lpy=null,prevG='none',gCnt=0;
+const GF=6;
+
+function classifyGesture(lm){
+  const th=lm[4],ix=lm[8],mi=lm[12],ri=lm[16],pi=lm[20];
+  const im=lm[5],mm=lm[9],rm=lm[13],pm=lm[17];
+  if(Math.hypot(th.x-ix.x,th.y-ix.y)<.07)return'pinch';
+  if((ix.y<im.y-.02)&&(mi.y<mm.y-.02)&&(ri.y<rm.y-.02)&&(pi.y<pm.y-.02))return'open';
+  if((ix.y>im.y-.01)&&(mi.y>mm.y-.01)&&(ri.y>rm.y-.01)&&(pi.y>pm.y-.01))return'fist';
+  return'move';
+}
+
+function toggleCam(){
+  handActive=!handActive;
+  const btn=document.getElementById('bcam'),vc=document.getElementById('vcam'),hc=document.getElementById('hcur');
+  if(handActive){
+    btn.textContent='⬡ Desactivar Mano';btn.classList.add('on');
+    vc.classList.add('on');hc.style.display='block';startHands();
+  }else{
+    btn.textContent='⬡ Activar Mano';btn.classList.remove('on');
+    vc.classList.remove('on');hc.style.display='none';
+    if(camInst)camInst.stop();
+  }
+}
+
+function startHands(){
+  const vid=document.getElementById('vvid'),cnv=document.getElementById('vcnv'),ctx=cnv.getContext('2d'),cur=document.getElementById('hcur');
+  const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${f}`});
+  hands.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.5});
+  hands.onResults(r=>{
+    cnv.width=vid.videoWidth||130;cnv.height=vid.videoHeight||98;
+    ctx.clearRect(0,0,cnv.width,cnv.height);
+    if(!r.multiHandLandmarks||!r.multiHandLandmarks.length){lpx=null;lpy=null;return;}
+    const lm=r.multiHandLandmarks[0];
+    drawConnectors(ctx,lm,HAND_CONNECTIONS,{color:'#00d4ff',lineWidth:1.5});
+    drawLandmarks(ctx,lm,{color:'#00ff88',radius:2});
+    const palm=lm[9];
+    cur.style.left=((1-palm.x)*innerWidth)+'px';cur.style.top=(palm.y*innerHeight)+'px';
+    const g=classifyGesture(lm);
+    cur.className='';
+    if(g==='pinch')cur.classList.add('pinch');
+    else if(g==='fist')cur.classList.add('fist');
+    else if(g==='open')cur.classList.add('open');
+    if(g===prevG)gCnt++;else{gCnt=0;prevG=g;}
+    const ok=gCnt>=GF;
+    if(g==='open'&&ok&&gCnt===GF)resetScene(activeScene);
+    else if(g==='fist'&&ok&&gCnt===GF)separateHand(activeScene);
+    else if(g==='pinch'&&lpx!==null){
+      const dy=palm.y-lpy;
+      scenes[activeScene].tZoom=Math.max(3,Math.min(10,scenes[activeScene].tZoom+dy*5));
+    }else if(g==='move'&&lpx!==null){
+      scenes[activeScene].tRY-=(palm.x-lpx)*3.5;
+      scenes[activeScene].tRX+=(palm.y-lpy)*2.5;
+    }
+    lpx=palm.x;lpy=palm.y;
+  });
+  camInst=new Camera(vid,{onFrame:async()=>{await hands.send({image:vid});},width:260,height:195});
+  camInst.start().catch(()=>{handActive=false;alert('No se pudo acceder a la cámara. Verifica los permisos.');});
+}
+</script>
+</body>
+</html>
